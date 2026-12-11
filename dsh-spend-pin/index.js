@@ -44,6 +44,7 @@
  * @module @local/dsh-spend-pin
  */
 import z from '@deepseek-ai/schemastery';
+import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, renameSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
@@ -66,6 +67,8 @@ export const UPSTREAM_SPEND_ROUTE = '/spend-pin/api/spend';
 /** This bundle's own config: the pin table, live-editable by the Web client. */
 export const Config = z.object({
 	pins: z.dict(z.string()).volatile().default({}),
+	/** `auto` follows the OS proxy, `off` stays direct, or an explicit proxy URL. */
+	proxy: z.string().default('auto'),
 });
 
 /** Hosts whose requests this wrapper may rewrite: OpenRouter itself. */
@@ -86,6 +89,60 @@ function isOpenRouterUrl(value) {
 	} catch {
 		return false;
 	}
+}
+
+/**
+ * Normalise one proxy value from the environment or the registry.
+ * @param value - host:port, or an http(s) URL.
+ * @returns a ProxyAgent URL, or undefined for an unsupported scheme.
+ */
+function normalizeProxy(value) {
+	const text = String(value ?? '').trim();
+	if (text === '' || /^socks/i.test(text)) return undefined;
+	return /^https?:\/\//i.test(text) ? text : `http://${text}`;
+}
+
+/**
+ * The OS proxy the browser would use. On Windows this reads the same Internet
+ * Settings the UI browser uses (fixed HTTP proxy); on other systems it falls
+ * back to the standard environment variables.
+ *
+ * @returns a proxy URL, or undefined when the OS is direct.
+ */
+function systemProxyUrl() {
+	const env = process.env.HTTPS_PROXY || process.env.https_proxy
+		|| process.env.HTTP_PROXY || process.env.http_proxy;
+	if (typeof env === 'string' && env.trim() !== '') return normalizeProxy(env);
+	if (process.platform !== 'win32') return undefined;
+	const key = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings';
+	const query = (name) => execFileSync('reg', ['query', key, '/v', name], { encoding: 'utf8', windowsHide: true });
+	try {
+		if (!/REG_DWORD\s+0x1/i.test(query('ProxyEnable'))) return undefined;
+		const server = /REG_SZ\s+(.+)/.exec(query('ProxyServer'))?.[1]?.trim();
+		if (server === undefined || server === '') return undefined;
+		if (server.includes('=')) {
+			const parts = new Map(server.split(';').map((piece) => {
+				const [scheme, ...rest] = piece.split('=');
+				return [scheme.toLowerCase(), rest.join('=')];
+			}));
+			return normalizeProxy(parts.get('https') ?? parts.get('http'));
+		}
+		return normalizeProxy(server);
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * Resolve the configured proxy policy for OpenRouter requests.
+ * @param rawConfig - the row's config.
+ * @returns a proxy URL, or undefined for direct.
+ */
+function proxyForConfig(rawConfig) {
+	const choice = typeof rawConfig?.proxy === 'string' ? rawConfig.proxy.trim() : 'auto';
+	if (choice === '' || choice === 'auto') return systemProxyUrl();
+	if (choice === 'off') return undefined;
+	return normalizeProxy(choice);
 }
 
 /**
@@ -268,6 +325,15 @@ export function providerOfSseLine(line) {
  */
 export function apply(ctx, rawConfig) {
 	const logger = ctx.logger?.('spend-pin');
+	/** OS proxy policy for OpenRouter only; other hosts stay direct. */
+	const proxyUrl = proxyForConfig(rawConfig);
+	const undiciReady = proxyUrl === undefined
+		? undefined
+		: import('undici').catch((error) => {
+			logger?.warn?.(`undici unavailable; OpenRouter stays direct: ${String(error)}`);
+			return undefined;
+		});
+	let proxyAgent;
 	// Shared with the spend unit: the host-side USD accounting reads the rows
 	// the projection wrote, so both halves must use one store instance.
 	const spend = new SpendStore(join(dshHome(), 'storages', STATE_DIR, 'spend'), ctx.logger?.('session-cost'));
@@ -767,7 +833,6 @@ export function apply(ctx, rawConfig) {
 			}
 		}));
 	};
-	void seedPinnedPrices();
 
 	const original = globalThis.fetch;
 	if (typeof original !== 'function') {
@@ -796,6 +861,29 @@ export function apply(ctx, rawConfig) {
 		}
 	};
 
+	/**
+	 * Send one request. OpenRouter goes through the OS/browser proxy when one is
+	 * configured; every other host keeps the direct path.
+	 * @param url - URL or Request.
+	 * @param init - request init.
+	 * @returns the response.
+	 */
+	const send = async (url, init) => {
+		const target = typeof url === 'string' ? url : url?.url;
+		if (proxyUrl !== undefined && target !== undefined && isOpenRouterUrl(target)) {
+			try {
+				const undici = await undiciReady;
+				if (undici !== undefined) {
+					proxyAgent ??= new undici.ProxyAgent(proxyUrl);
+					return await undici.fetch(target, { ...(init ?? {}), dispatcher: proxyAgent });
+				}
+			} catch (error) {
+				logger?.warn?.(`proxy request failed, falling back to direct: ${String(error)}`);
+			}
+		}
+		return original(url, init);
+	};
+
 	const wrapped = async (input, init) => {
 		const chat = chatCompletionOf(input, init);
 		const session = chat === undefined ? '' : sessionOfInit(init);
@@ -808,15 +896,15 @@ export function apply(ctx, rawConfig) {
 					reported.add(key);
 					logger?.info?.(`routing OpenRouter model "${plan.model}" to "${plan.pin}"`);
 				}
-				response = await original(plan.url, plan.init);
+				response = await send(plan.url, plan.init);
 			} catch (error) {
 				// A rewrite must never take a request down with it: the caller expects
 				// the provider error path, not a wrapper exception.
 				logger?.warn?.(`rewrite failed, sending the original request: ${String(error)}`);
-				response = await original(input, init);
+				response = await send(input, init);
 			}
 		} else {
-			response = await original(input, init);
+			response = await send(input, init);
 		}
 		if (chat !== undefined) observeUpstream(response, chat.model, session);
 		return response;
@@ -839,9 +927,11 @@ export function apply(ctx, rawConfig) {
 
 	if (typeof ctx.effect === 'function') {
 		ctx.effect(install);
+		void seedPinnedPrices();
 		return disposeSpend;
 	}
 	const disposePin = install();
+	void seedPinnedPrices();
 	return () => {
 		disposePin?.();
 		disposeSpend?.();

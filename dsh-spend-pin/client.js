@@ -366,6 +366,10 @@ window.__ModuleLoader__.load({
 		 */
 		function isOpenRouterEntry(provider) {
 			if (provider?.provider === 'openrouter') return true;
+			// A hand-declared "自定义供应商" carries its own route id, so the route id
+			// or the display name is what still identifies it as OpenRouter.
+			if (String(provider?.provider ?? '').toLowerCase().includes('openrouter')) return true;
+			if (String(provider?.displayName ?? '').toLowerCase().includes('openrouter')) return true;
 			const base = provider?.defaultBaseURL;
 			if (typeof base !== 'string') return false;
 			try {

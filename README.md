@@ -17,7 +17,7 @@
 | 目录 | 作用 | 备注 |
 | --- | --- | --- |
 | [dsh-live-code](dsh-live-code/) | 右侧栏实时代码视图：模型读/写/编辑文件时打开对应文件，高亮变更行并跳转 | 无依赖，装上就能用 |
-| [dsh-spend-pin](dsh-spend-pin/) | OpenRouter 固定上游 endpoint，并按实际供应商计价（CNY / USD） | 需要 OpenRouter API Key |
+| [dsh-spend-pin](dsh-spend-pin/) | OpenRouter 固定上游 endpoint，并按实际供应商计价（CNY / USD） | 需要 OpenRouter API Key；OpenRouter 默认跟随系统代理 |
 | [dsh-firefox-bidi](dsh-firefox-bidi/) | 从 DSH 控制 Firefox：扩展授权开关 + WebDriver BiDi 回退 | 扩展已签名，[在 Release 里下载](https://github.com/nodcharlotte/dsh-plugins/releases/tag/firefox-bidi-v1.0.1) |
 
 ## 安装
@@ -35,8 +35,9 @@ dsh plugin --profile web add "<本仓库路径>\dsh-live-code"
 ## English
 
 A small collection of third-party plugins for **DSH (DeepSeek Harness)**:
-a live code viewer, an OpenRouter endpoint pinner with per-session spend, and
-Firefox control via WebDriver BiDi.
+a live code viewer, an OpenRouter endpoint pinner with per-session spend (it
+follows the OS proxy for `openrouter.ai` only), and Firefox control via
+WebDriver BiDi.
 
 Tested on DSH `0.2.1-rc.2` and `0.2.2-rc.5`, published **as-is** with no update guarantee.
 Unofficial, not affiliated with DeepSeek.

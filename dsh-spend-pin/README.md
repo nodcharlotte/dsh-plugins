@@ -34,6 +34,7 @@ OpenRouter 一律用原生「添加模型提供商 / 编辑」管理；插件只
   config:
     pins:
       deepseek/deepseek-v4.1-flash-1017: deepinfra/fp8
+    proxy: auto
 ```
 
 **为什么不用提供商 profile 的 `headers`**：原生 `ProviderEditor` 打开时抓住当时的 `revision`，保存时用它做乐观锁。插件在编辑器打开期间往 `llm-pi-ai` 写任何字段，它的「保存」都会报 `settings/conflict`，必须关掉重开。pin 放在独立命名空间里，有自己的 revision，完全不碰那把锁。
@@ -64,6 +65,18 @@ endpoint tag 的映射规则：
 | 留空 | 不注入，OpenRouter 自动选路 |
 
 其它任何请求（模型发现、别的适配器、web 抓取）原样放行；插件卸载时恢复原 fetch。
+
+## 出站代理
+
+OpenRouter 在部分网络下需要代理。默认 `proxy: auto`：
+
+- **Windows** 读 `HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings` 的 `ProxyEnable` / `ProxyServer`，也就是浏览器正在用的同一个系统代理；
+- 其它平台读 `HTTPS_PROXY` / `HTTP_PROXY`（小写也可以）；
+- **只有 `openrouter.ai` 的请求走代理**；DeepSeek 官方、国内聚合、本机地址全部保持直连，不会被代理改写；
+- 想关闭：config 里写 `proxy: off`；也可以直接写 `proxy: http://127.0.0.1:7890` 强制指定；
+- 代理请求失败时自动退回直连，不会把请求卡死。
+
+改系统代理后需要重启 DSH；插件只在启动时读一次。代理依赖 `undici`（已写进 `dependencies`），加载不到就静默保持直连。
 
 ## 删除 OpenRouter 提供商时
 
@@ -127,7 +140,7 @@ endpoint tag 的映射规则：
 
 | 文件 | 作用 |
 | --- | --- |
-| `index.js` | host 半边：`Config.pins`、fetch 改写、供应商观测、价格簿、USD 金额路由、删除提供商时的清理 |
+| `index.js` | host 半边：`Config.pins` / `Config.proxy`、fetch 改写、出站代理、供应商观测、价格簿、USD 金额路由、删除提供商时的清理 |
 | `client.js` | client 半边：provider-card 标记 + 模型行 DOM 锚点 + 固定/实际路由价格块 + 金额胶囊 |
 | `cordis.patch.yml` | bundle 插入的 host 行 `spend-pin` |
 | `locale/*.json` | 插件管理器里的标题/描述 |

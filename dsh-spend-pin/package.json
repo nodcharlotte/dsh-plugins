@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-spend-pin",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "private": true,
   "type": "module",
   "description": "Pins each OpenRouter model to a chosen upstream endpoint and prices each session's CNY/USD spend from the actual provider, archiving every computed amount",
@@ -8,6 +8,7 @@
     ".": "./index.js",
     "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
   "files": [
@@ -15,10 +16,14 @@
     "client.js",
     "cordis.patch.yml",
     "locale/*.json",
+    "icon.svg",
     "README.md"
   ],
   "peerDependencies": {
     "@deepseek-ai/schemastery": "*"
+  },
+  "dependencies": {
+    "undici": "^8.11.2"
   },
   "dsh": {
     "bundle": {

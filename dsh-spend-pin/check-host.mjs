@@ -172,7 +172,7 @@ await checkAsync('apply installs the rewrite and unload restores fetch', async (
 	const options = { providers: { providers: { openrouter: {} } }, mutations: [] };
 	const { ctx, disposers } = stubContext(options);
 	try {
-		apply(ctx, { pins: { 'deepseek/deepseek-v4.1-flash-1017': 'deepinfra/fp8' } });
+		apply(ctx, { proxy: 'off', pins: { 'deepseek/deepseek-v4.1-flash-1017': 'deepinfra/fp8' } });
 		const response = await globalThis.fetch('https://openrouter.ai/api/v1/chat/completions', {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
@@ -207,7 +207,7 @@ await checkAsync('a provider deletion clears pins and suppresses stale ones', as
 	const options = { providers: { providers: {} }, mutations: [] };
 	const { ctx, disposers, handlers } = stubContext(options);
 	try {
-		apply(ctx, { pins: { 'deepseek/deepseek-v4.1-flash-1017': 'deepinfra/fp8' } });
+		apply(ctx, { proxy: 'off', pins: { 'deepseek/deepseek-v4.1-flash-1017': 'deepinfra/fp8' } });
 		const revision = handlers.get('settings/document-updated');
 		assert.equal(typeof revision, 'function');
 		revision('llm-pi-ai');
@@ -240,7 +240,7 @@ await checkAsync('a still-present provider leaves the pin table alone', async ()
 	const options = { providers: { providers: { openrouter: {} } }, mutations: [] };
 	const { ctx, disposers, handlers } = stubContext(options);
 	try {
-		apply(ctx, { pins: { m: 'deepinfra/fp8' } });
+		apply(ctx, { proxy: 'off', pins: { m: 'deepinfra/fp8' } });
 		handlers.get('settings/document-updated')('llm-pi-ai');
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		assert.equal(options.mutations.length, 0);
@@ -271,7 +271,7 @@ await checkAsync('the wrapper records the observed provider and the route serves
 		return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
 	};
 	try {
-		apply(ctx, { pins: {} });
+		apply(ctx, { proxy: 'off', pins: {} });
 		const upstream = handlers.get('/spend-pin/api/upstream');
 		const price = handlers.get('/spend-pin/api/price');
 		const spend = handlers.get('/spend-pin/api/spend');
@@ -320,7 +320,7 @@ await checkAsync('the price book prices a session ledger row', async () => {
 		},
 	}));
 	try {
-		apply(ctx, { pins: {} });
+		apply(ctx, { proxy: 'off', pins: {} });
 		const price = handlers.get('/spend-pin/api/price');
 		const spend = handlers.get('/spend-pin/api/spend');
 		// POST the per-token price.
@@ -385,7 +385,7 @@ await checkAsync('a compaction summary is counted and priced into its turn', asy
 	};
 	globalThis.fetch = async () => new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
 	try {
-		apply(ctx, { pins: {} });
+		apply(ctx, { proxy: 'off', pins: {} });
 		assert.ok(definition, 'the spend projection is registered');
 		let state = definition.init({ id: 'session-compaction' }, 0);
 		const now = Date.now();
