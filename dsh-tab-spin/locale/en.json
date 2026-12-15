@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Tab Whale Spinner",
+    "description": "Spins the browser tab's whale icon clockwise while the Session shown in that tab is running, and puts the static icon back when the Session ends."
+  }
+}
